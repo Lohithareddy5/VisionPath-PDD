@@ -1,0 +1,114 @@
+name: Web CI/CD Deploy & Selenium E2E Pipeline
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+env:
+  BASE_URL: https://Lohithareddy5.github.io/VisionPath-PDD/
+
+jobs:
+  build-and-deploy:
+    name: Build & Deploy Vite App
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+      
+    steps:
+      - name: Stage 1 - Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Stage 2 - Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+
+      - name: Install Web Dependencies
+        run: |
+          cd web_application
+          npm install
+
+      - name: Stage 3 - Build Application
+        run: |
+          cd web_application
+          npm run build
+
+      - name: Stage 5 - Prepare Pages Artifact
+        run: |
+          mkdir public
+          cp -r web_application/dist/* public/
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public/
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+        
+  test-live-deployment:
+    name: Selenium E2E Tests on LIVE URL
+    needs: build-and-deploy
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+          
+      - name: Install Automation Dependencies
+        run: |
+          cd automation
+          npm install
+          
+      - name: Stage 6 & 7 - Wait and Verify Deployment
+        run: |
+          echo "Waiting 15 seconds for GitHub Pages CDN propagation..."
+          sleep 15
+          
+          HTTP_STATUS=$(curl -o /dev/null -s -w "%{http_code}\n" $BASE_URL)
+          if [ "$HTTP_STATUS" -ne 200 ]; then
+            echo "Deployment Validation Failed! HTTP Status: $HTTP_STATUS"
+            exit 1
+          fi
+          echo "Live URL is UP and returning HTTP 200."
+          
+      - name: Stage 8 - Run Selenium E2E Tests (400+ Cases)
+        run: |
+          cd automation
+          npx wdio run config/wdio.web.conf.ts
+          
+      - name: Stage 9, 10 - Generate Reports
+        if: always()
+        run: |
+          cd automation
+          npx allure generate reports/allure-results --clean -o reports/allure-report
+          
+      - name: Stage 12 - Publish Summary
+        if: always()
+        run: |
+          cat automation/reports/summary.md >> $GITHUB_STEP_SUMMARY
+          
+      - name: Stage 11, 13 - Upload Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selenium-web-artifacts
+          path: |
+            automation/reports/
+            automation/screenshots/
+          retention-days: 30
