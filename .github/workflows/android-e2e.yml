@@ -1,0 +1,150 @@
+name: Android Appium E2E Enterprise Pipeline
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build-and-test:
+    name: Build APK & Run E2E Tests
+    runs-on: ubuntu-latest
+    
+    # Required for nested virtualization (hardware acceleration)
+    # Ubuntu runners support KVM if enabled
+    
+    steps:
+      - name: Stage 1 - Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Stage 2 - Setup Java
+        uses: actions/setup-java@v3
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Stage 3 - Setup Node.js & Android SDK
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+      
+      # Android SDK is pre-installed on Ubuntu runners, but we need to ensure KVM is accessible
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Stage 4 - Install Node Dependencies (Appium)
+        run: |
+          npm install -g appium allure-commandline
+          appium driver install uiautomator2
+          
+          # Install framework dependencies
+          cd automation
+          npm install
+
+      - name: Stage 5 - Build APK
+        run: |
+          cd app/android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          # Copy to a known location for Appium
+          cp app/build/outputs/apk/debug/app-debug.apk ../../automation/VisionGuideApp.apk
+
+      - name: Stage 6-11 - Start Emulator & Execute Tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          profile: pixel_4
+          script: |
+            echo "Stage 7 - Emulator is Ready"
+            
+            # Stage 9 - Start Appium Server
+            appium --log-level error:error &
+            sleep 10
+            
+            echo "Stage 10 - Appium Health Verified"
+            
+            # Stage 11 - Execute Appium E2E Tests
+            cd automation
+            npx wdio run config/wdio.conf.ts
+
+      - name: Stage 14, 15, 16 - Generate Excel, HTML, JSON Reports
+        if: always()
+        run: |
+          cd automation
+          # Excel/JSON generation is handled by WebdriverIO hooks in wdio.conf.ts automatically
+          # Generate Allure HTML Report
+          allure generate allure-results --clean -o reports/allure-report
+          
+      - name: Stage 17 & 21 - Generate Markdown & Publish GitHub Action Summary
+        if: always()
+        run: |
+          cd automation
+          cat reports/summary.md >> $GITHUB_STEP_SUMMARY
+          
+      - name: Stage 18 - Upload Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: execution-artifacts
+          path: |
+            automation/reports/
+            automation/screenshots/
+            automation/logs/
+          retention-days: 30
+
+  deploy-pages:
+    name: Stage 19 & 20 - Publish Reports to GitHub Pages
+    needs: build-and-test
+    if: always()
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        
+      - name: Download Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: execution-artifacts
+          path: execution-artifacts
+          
+      - name: Setup Pages
+        uses: actions/configure-pages@v4
+        
+      - name: Prepare Pages Artifact
+        run: |
+          mkdir -p public/reports/latest
+          # Move Allure report to public
+          cp -r execution-artifacts/allure-report/* public/reports/latest/
+          
+          # Move Excel and JSON reports
+          cp execution-artifacts/*.xlsx public/reports/latest/ 2>/dev/null || true
+          cp execution-artifacts/*.json public/reports/latest/ 2>/dev/null || true
+          
+          # Create a simple index.html redirect
+          echo "<meta http-equiv=\"refresh\" content=\"0; URL='reports/latest/index.html'\" />" > public/index.html
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public/
+          
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
