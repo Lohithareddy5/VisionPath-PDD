@@ -9,7 +9,9 @@ const BASE_PATTERNS: Record<VibrationPatternType, number[]> = {
   off_route: [0, 500],
   emergency: [0, 800, 200, 800, 200, 800],
   target_found: [0, 250, 80, 250],
-  button_press: [0, 50]
+  button_press: [0, 50],
+  hazard_alert: [0, 300, 100, 300, 100, 300],
+  barcode_beep: [0, 80, 40, 80]
 };
 
 export class VibrationService {
