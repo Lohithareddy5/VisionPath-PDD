@@ -1,0 +1,26 @@
+{
+  "name": "visionpath-qa-automation",
+  "version": "1.0.0",
+  "description": "Enterprise Selenium & Appium End-to-End Automated Testing Suite for VisionPath PDD",
+  "main": "index.js",
+  "scripts": {
+    "test:selenium": "node scripts/run_selenium.js",
+    "test:appium": "node scripts/run_appium.js",
+    "test:unit": "node scripts/run_unit_api.js",
+    "test:validation": "node scripts/run_validation.js",
+    "test:deployment": "node scripts/run_deployment.js",
+    "test:load": "node scripts/run_load_perf.js",
+    "test:vulnerability": "node scripts/run_vulnerability.js",
+    "test:full-e2e": "node scripts/run_full_e2e.js",
+    "report:compile": "node scripts/compile_master_report.js",
+    "test:all": "npm run test:selenium && npm run test:appium && npm run test:unit && npm run test:validation && npm run test:deployment && npm run test:load && npm run test:vulnerability && npm run test:full-e2e && npm run report:compile"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "selenium-webdriver": "^4.27.0",
+    "webdriverio": "^8.40.6"
+  },
+  "devDependencies": {
+    "@types/node": "^24.13.3"
+  }
+}
