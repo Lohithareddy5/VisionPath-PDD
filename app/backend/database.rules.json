@@ -1,0 +1,18 @@
+{
+  "rules": {
+    "live_tracking": {
+      "$userId": {
+        ".read": "auth != null",
+        ".write": "auth != null || $userId === 'guest-user'",
+        "emergency": {
+          ".read": true,
+          ".write": true
+        },
+        "location": {
+          ".read": "auth != null",
+          ".write": "auth != null && auth.uid === $userId"
+        }
+      }
+    }
+  }
+}

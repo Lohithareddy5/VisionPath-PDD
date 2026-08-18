@@ -1,0 +1,42 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // User profile and subcollections (preferences, saved routes, enrolled contacts)
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+      
+      match /saved_routes/{routeId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+      
+      match /enrolled_people/{personId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+      
+      match /emergency_contacts/{contactId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+      
+      match /preferences/{prefId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+
+    // Saved Routes Collection (legacy & root query compatibility)
+    match /savedRoutes/{routeId} {
+      allow read: if request.auth != null && (resource == null || resource.data.userId == request.auth.uid || resource.data.userId == 'guest-user');
+      allow write: if request.auth != null || request.resource.data.userId == 'guest-user';
+      allow delete: if request.auth != null || resource.data.userId == 'guest-user';
+    }
+
+    // Emergency Alerts: Anyone in distress (including offline/guest) can dispatch alerts; owner or authorized caregiver can read
+    match /emergency_alerts/{alertId} {
+      allow create: if true;
+      allow read, update: if request.auth != null && (
+        resource.data.userId == request.auth.uid || 
+        request.auth.token.isCaregiver == true
+      );
+    }
+  }
+}

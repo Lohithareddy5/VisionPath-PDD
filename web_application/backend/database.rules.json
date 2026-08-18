@@ -1,0 +1,24 @@
+{
+  "rules": {
+    "live_tracking": {
+      "$userId": {
+        ".read": "auth != null && (auth.uid === $userId || root.child('caregiver_links').child(auth.uid).child($userId).val() === true)",
+        ".write": "auth != null || $userId === 'guest-user'",
+        "emergency": {
+          ".read": true,
+          ".write": true
+        },
+        "location": {
+          ".read": "auth != null",
+          ".write": "auth != null && auth.uid === $userId"
+        }
+      }
+    },
+    "caregiver_links": {
+      "$caregiverId": {
+        ".read": "auth != null && auth.uid === $caregiverId",
+        ".write": "auth != null"
+      }
+    }
+  }
+}
