@@ -188,4 +188,6 @@ export type VibrationPatternType =
   | 'off_route' 
   | 'emergency' 
   | 'target_found'
-  | 'button_press';
+  | 'button_press'
+  | 'hazard_alert'
+  | 'barcode_beep';
